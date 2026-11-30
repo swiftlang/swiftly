@@ -6,10 +6,20 @@ let swiftSettings = [
     SwiftSetting.enableUpcomingFeature("MemberImportVisibility"),
 ]
 
+// macOS CI bumped to a new SDK that doesn't support the old deployment target
+// breaking our ability to work on patch releases of Swiftly without dropping
+// support for older versions of macOS. Working around that by shifting it only
+// when testing
+let deploymentTarget = if let bumpTarget = Context.environment["_SWIFTLY_MACOS_CI_BUMP_DEPLOYMENT_TARGET"], !bumpTarget.isEmpty {
+    SupportedPlatform.MacOSVersion.v14
+} else {
+    SupportedPlatform.MacOSVersion.v13
+}
+
 let package = Package(
     name: "swiftly",
     platforms: [
-        .macOS(.v13),
+        .macOS(deploymentTarget),
     ],
     products: [
         .executable(

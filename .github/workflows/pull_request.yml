@@ -36,6 +36,8 @@ jobs:
       - name: Prepare the action
         run: ./scripts/prep-gh-action.sh --install-swiftly
       - name: Build and Test
+        env:
+          _SWIFTLY_MACOS_CI_BUMP_DEPLOYMENT_TARGET: 1
         run: swift test --build-system native
         timeout-minutes: 60
 

@@ -42,7 +42,7 @@ struct Init: SwiftlyCommand {
     var overwrite: Bool = false
     @Option(name: .long, help: "Specify the current Linux platform for swiftly")
     var platform: String?
-    @Flag(help: "Skip installing the latest toolchain")
+    @Flag(help: "Skip installing a toolchain")
     var skipInstall: Bool = false
     @Flag(help: "Quiet shell follow up commands")
     var quietShellFollowup: Bool = false
@@ -230,8 +230,9 @@ struct Init: SwiftlyCommand {
             if !skipInstall {
                 msg += """
 
-                Once swiftly is set up, it will install the latest available Swift toolchain. This can be
-                suppressed with the '--skip-install' option.
+                Once swiftly is set up, it will install the toolchain selected by .swift-version, or the
+                latest available Swift toolchain if no project version is set. This can be suppressed
+                with the '--skip-install' option.
                 """
 #if os(Linux)
                 msg += """
@@ -383,33 +384,38 @@ struct Init: SwiftlyCommand {
 
         if !skipInstall {
             let installVersion: ToolchainVersion?
-            do {
-                installVersion = try await Install.resolve(ctx, config: config, selector: ToolchainSelector.latest)
-            } catch let error as ResolveError {
-                guard error.reason == .noRelease else { throw error }
+            let (_, selection) = try await selectToolchain(ctx, config: &config)
+            if case .swiftVersionFile = selection {
+                installVersion = try await Install.determineToolchainVersion(ctx, version: nil, config: &config)
+            } else {
+                do {
+                    installVersion = try await Install.resolve(ctx, config: config, selector: ToolchainSelector.latest)
+                } catch let error as ResolveError {
+                    guard error.reason == .noRelease else { throw error }
 
-                await ctx.printError("Warning: no release toolchain available for this distribution.")
-                let installMainSnapshot: Bool
-                if assumeYes {
-                    installMainSnapshot = true
-                } else {
-                    await ctx.printError("Install main-snapshot toolchain?")
-                    installMainSnapshot = await ctx.promptForConfirmation(defaultBehavior: true)
-                }
+                    await ctx.printError("Warning: no release toolchain available for this distribution.")
+                    let installMainSnapshot: Bool
+                    if assumeYes {
+                        installMainSnapshot = true
+                    } else {
+                        await ctx.printError("Install main-snapshot toolchain?")
+                        installMainSnapshot = await ctx.promptForConfirmation(defaultBehavior: true)
+                    }
 
-                if installMainSnapshot {
-                    installVersion = try await Install.resolve(
-                        ctx,
-                        config: config,
-                        selector: ToolchainSelector.snapshot(branch: .main, date: nil)
-                    )
-                } else {
-                    installVersion = nil
+                    if installMainSnapshot {
+                        installVersion = try await Install.resolve(
+                            ctx,
+                            config: config,
+                            selector: ToolchainSelector.snapshot(branch: .main, date: nil)
+                        )
+                    } else {
+                        installVersion = nil
+                    }
                 }
             }
 
             if let installVersion {
-                (postInstall, pathChanged) = try await Install.execute(ctx, version: installVersion, &config, useInstalledToolchain: true, verifySignature: true, verbose: verbose, assumeYes: assumeYes)
+                (postInstall, pathChanged) = try await Install.execute(ctx, version: installVersion, &config, useInstalledToolchain: false, verifySignature: true, verbose: verbose, assumeYes: assumeYes)
             }
         }
 

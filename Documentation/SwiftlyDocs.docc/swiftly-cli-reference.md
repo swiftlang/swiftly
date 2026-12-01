@@ -476,7 +476,7 @@ swiftly init [--no-modify-profile] [--overwrite] [--platform=<platform>] [--skip
 
 **--skip-install:**
 
-*Skip installing the latest toolchain*
+*Skip installing a toolchain*
 
 
 **--quiet-shell-followup:**

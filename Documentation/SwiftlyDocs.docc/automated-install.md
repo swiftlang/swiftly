@@ -28,7 +28,9 @@ installer -pkg swiftly.pkg -target CurrentUserHomeDirectory
 ### Install swiftly
 
 Once swiftly is downloaded, run the `init` subcommand to finish the installation.
-The following example command prints verbose outputs, assume yes for all prompts, and skips the automatic installation of the latest swift toolchain:
+If the current directory or a parent directory contains a `.swift-version` file, `init` installs the selected toolchain without changing that file. Otherwise, it installs the latest available release. The first installed toolchain also becomes the global default.
+
+The following example command prints verbose outputs, assume yes for all prompts, and skips automatic toolchain installation:
 
 ```
 ./swiftly init --verbose --assume-yes --skip-install    # the swiftly binary is extracted to ~/local/bin/swiftly on macOS

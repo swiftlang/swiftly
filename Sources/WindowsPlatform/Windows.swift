@@ -95,7 +95,7 @@ public struct Windows: Platform {
     }
 
     public func getShell() async throws -> String {
-        ProcessInfo.processInfo.environment["ComSpec"] ?? "cmd.exe"
+        (Self.knownFolder(FOLDERID_System, name: "System") / "cmd.exe").string
     }
 
     public func discoverInstalledToolchains(_ ctx: SwiftlyCoreContext) async throws -> Set<ToolchainVersion>? {

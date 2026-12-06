@@ -2,19 +2,28 @@ import Foundation
 import Subprocess
 import SwiftlyCore
 import SystemPackage
-
-typealias fs = SwiftlyCore.FileSystem
+import WinSDK
 
 /// `Platform` implementation for Windows systems.
 public struct Windows: Platform {
     public init() {}
 
     public var defaultSwiftlyHomeDir: FilePath {
-        // Foundation's application support directory on Windows is the Local AppData folder,
-        // the one %LOCALAPPDATA% normally points to.
-        let localAppData = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
-            .first.map { FilePath($0.path) } ?? fs.home / "AppData" / "Local"
-        return localAppData / "swiftly"
+        // The Local AppData folder, the one %LOCALAPPDATA% normally points to.
+        Self.knownFolder(FOLDERID_LocalAppData, name: "Local AppData") / "swiftly"
+    }
+
+    /// The path of one of Windows' known folders, such as `FOLDERID_LocalAppData`.
+    private static func knownFolder(_ id: KNOWNFOLDERID, name: String) -> FilePath {
+        var path: PWSTR?
+        defer { CoTaskMemFree(path) }
+        let result = withUnsafePointer(to: id) {
+            SHGetKnownFolderPath($0, DWORD(KF_FLAG_DEFAULT.rawValue), nil, &path)
+        }
+        guard result == S_OK, let path else {
+            fatalError("Couldn't find the \(name) folder (HRESULT \(result))")
+        }
+        return FilePath(platformString: path)
     }
 
     public func swiftlyBinDir(_ ctx: SwiftlyCoreContext) -> FilePath {

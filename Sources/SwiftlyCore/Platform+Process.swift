@@ -75,8 +75,10 @@ extension Platform {
         pathComponents.removeAll(where: { FilePath($0) == swiftlyBinDir })
 
         environment = environment.updating(["Path": String(pathComponents.joined(separator: ";"))])
-        // TEMP: show the Path the toolchain command gets
+#if DEBUG
+        // Show the Path the toolchain command gets
         await ctx.printError("swiftly: Path=\(pathComponents.joined(separator: ";"))")
+#endif
 
         environment = try await self.updateEnvironmentWithToolchain(ctx, environment, toolchain, path: String(pathComponents.joined(separator: ";")))
 

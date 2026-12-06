@@ -26,20 +26,21 @@ struct InstalledSwift: Equatable {
 /// products stays the same. A product code always installs the same thing, so installing,
 /// upgrading or removing Swift changes the set and leads to a new walk.
 enum MsiEnumeration {
-    /// The installed Swift versions, read from `cacheFile` when it was saved for the swift.org
+    /// The installed Swift versions, read from the `cache` file when it was saved for the swift.org
     /// products installed now, or found by walking Windows Installer and then saved there.
-    static func installed(cacheFile: FilePath) -> [InstalledSwift] {
+    /// Without a `cache` file, this always walks Windows Installer and saves nothing.
+    static func installed(cache cacheFile: FilePath?) -> [InstalledSwift] {
         var complete = true
         let products = Self.swiftProducts(complete: &complete)
         let codes = products.keys.sorted()
-        if complete, let cache = Cache.read(from: cacheFile), cache.products == codes, cache.pathsExist {
+        if complete, let cacheFile, let cache = Cache.read(from: cacheFile), cache.products == codes, cache.pathsExist {
             return cache.installed
         }
 
         let installed = Self.findInstalledSwift(products, complete: &complete)
         // A walk cut short by an error would otherwise leave toolchains out until Swift is next
         // installed or removed.
-        if complete {
+        if complete, let cacheFile {
             Cache(products: codes, installed: installed).write(to: cacheFile)
         }
         return installed

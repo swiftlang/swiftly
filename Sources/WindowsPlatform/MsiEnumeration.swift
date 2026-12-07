@@ -3,7 +3,7 @@ import Foundation
 import SystemPackage
 import WinSDK
 
-/// A Swift version the official Windows installer registered, with where each of its pieces lives.
+/// A Swift version the official Windows installer registered, with where each component lives.
 struct InstalledSwift: Equatable {
     /// The products' `VersionString`, such as "6.4.1".
     var version: String
@@ -20,7 +20,7 @@ struct InstalledSwift: Equatable {
 ///
 /// Windows Installer has no "components of this product" call, so this lists the swift.org
 /// products, walks the components registered in the install contexts those products use, and
-/// asks which products use each one. The key file of a component identifies the piece.
+/// asks which products use each one. An MSI component's key file identifies the Swift component.
 ///
 /// The walk takes seconds, so its result is saved to a file and reused while the set of swift.org
 /// products stays the same. A product code always installs the same thing, so installing,
@@ -31,7 +31,7 @@ enum MsiEnumeration {
     /// Without a `cache` file, this always walks Windows Installer and saves nothing.
     static func installed(cache cacheFile: FilePath?) -> [InstalledSwift] {
         var complete = true
-        let products = Self.swiftProducts(complete: &complete)
+        let products = Self.products(publisher: "swift.org", complete: &complete)
         let codes = products.keys.sorted()
         if complete, let cacheFile, let cache = Cache.read(from: cacheFile), cache.products == codes, cache.pathsExist {
             return cache.installed
@@ -46,10 +46,12 @@ enum MsiEnumeration {
         return installed
     }
 
-    /// The swift.org products visible to the current user, by product code.
-    private static func swiftProducts(complete: inout Bool) -> [String: Product] {
+    /// The products `publisher` published that are visible to the current user, by product code.
+    private static func products(publisher: String, complete: inout Bool) -> [String: Product] {
         Dictionary(
-            Self.installedProducts(complete: &complete).filter { $0.publisher == "swift.org" }.map { ($0.code, $0) },
+            Self.installedProducts(complete: &complete)
+                .filter { $0.publisher == publisher }
+                .map { ($0.code, $0) },
             uniquingKeysWith: { first, _ in first }
         )
     }
@@ -59,32 +61,26 @@ enum MsiEnumeration {
     private static func findInstalledSwift(_ products: [String: Product], complete: inout Bool) -> [InstalledSwift] {
         let paths = Self.installedPaths(of: products, complete: &complete)
 
-        var byVersion: [String: InstalledSwift] = [:]
-        for product in products.values {
-            let version = product.version
-            var entry = byVersion[version] ?? InstalledSwift(version: version, toolchain: nil, sdks: [], runtime: nil)
-            for path in paths[product.code] ?? [] {
-                switch Self.piece(forKeyFile: path) {
-                case let .toolchain(root):
-                    // Pick deterministically if two variants of one version are installed.
-                    if entry.toolchain == nil || root.string < entry.toolchain!.string {
-                        entry.toolchain = root
+        return Dictionary(grouping: products.values, by: \.version)
+            .map { version, group in
+                var entry = InstalledSwift(version: version, toolchain: nil, sdks: [], runtime: nil)
+                for path in group.flatMap({ paths[$0.code] ?? [] }) {
+                    switch Self.component(forKeyFile: path) {
+                    case let .toolchain(root):
+                        // Pick deterministically if two variants of one version are installed.
+                        if entry.toolchain == nil || root.string < entry.toolchain!.string {
+                            entry.toolchain = root
+                        }
+                    case let .sdk(folder):
+                        entry.sdks.append(folder)
+                    case let .runtime(bin):
+                        entry.runtime = bin
+                    case nil:
+                        continue
                     }
-                case let .sdk(folder):
-                    entry.sdks.append(folder)
-                case let .runtime(bin):
-                    entry.runtime = bin
-                case nil:
-                    continue
                 }
-            }
-            byVersion[version] = entry
-        }
-
-        return byVersion.values
-            .map { var e = $0
-                e.sdks.sort { $0.string < $1.string }
-                return e
+                entry.sdks.sort { $0.string < $1.string }
+                return entry
             }
             .sorted { $0.version < $1.version }
     }
@@ -147,14 +143,14 @@ enum MsiEnumeration {
         }
     }
 
-    enum Piece: Equatable {
+    enum Component: Equatable {
         case toolchain(FilePath)
         case sdk(FilePath)
         case runtime(FilePath)
     }
 
-    /// Which piece a component's key file identifies, and the folder that piece lives in.
-    static func piece(forKeyFile path: String) -> Piece? {
+    /// Which Swift component an MSI component's key file identifies, and the folder it lives in.
+    static func component(forKeyFile path: String) -> Component? {
         let file = FilePath(path)
         switch file.lastComponent?.string.lowercased() {
         case "swift.exe":

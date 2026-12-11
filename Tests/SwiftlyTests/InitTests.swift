@@ -124,6 +124,72 @@ import Testing
         #expect(try await fs.exists(atPath: Swiftly.currentPlatform.swiftlyToolchainsDir(SwiftlyTests.ctx) / "foo.txt"))
     }
 
+    @Test(
+        .testHomeMockedToolchain(),
+        arguments: [
+            ("5.6.0\n", ToolchainVersion.oldStable, false),
+            ("5.6\n", ToolchainVersion.oldStableNewPatch, false),
+            ("5.6.0\n", ToolchainVersion.oldStable, true),
+            ("5.6\n", ToolchainVersion.oldStableNewPatch, true),
+        ]
+    ) func initRespectsProjectVersion(_ pin: String, _ expected: ToolchainVersion, _ fromChild: Bool) async throws {
+        try await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))
+        let versionFile = SwiftlyTests.ctx.currentDirectory / ".swift-version"
+        try pin.write(to: versionFile, atomically: true)
+
+        var ctx = SwiftlyTests.ctx
+        if fromChild {
+            ctx.currentDirectory = ctx.currentDirectory / "project"
+            try await fs.mkdir(atPath: ctx.currentDirectory)
+        }
+
+        try await SwiftlyTests.$ctx.withValue(ctx) {
+            try await SwiftlyTests.runCommand(Init.self, ["init", "--assume-yes", "--no-modify-profile"])
+            let config = try await Config.load()
+            #expect(config.installedToolchains == [expected])
+            #expect(config.inUse == expected)
+            #expect(try String(contentsOf: versionFile) == pin)
+        }
+    }
+
+    @Test(.testHomeMockedToolchain()) func initDoesNotCreateProjectVersion() async throws {
+        try await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))
+        try await fs.mkdir(atPath: SwiftlyTests.ctx.currentDirectory / ".git")
+
+        try await SwiftlyTests.runCommand(Init.self, ["init", "--assume-yes", "--no-modify-profile"])
+
+        let config = try await Config.load()
+        #expect(config.installedToolchains.count == 1)
+        #expect(config.inUse != nil)
+        #expect(!(try await fs.exists(atPath: SwiftlyTests.ctx.currentDirectory / ".swift-version")))
+    }
+
+    @Test(.testHomeMockedToolchain(), arguments: ["", "not-a-toolchain\n"])
+    func initRejectsInvalidProjectVersion(_ pin: String) async throws {
+        try await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))
+        let versionFile = SwiftlyTests.ctx.currentDirectory / ".swift-version"
+        try pin.write(to: versionFile, atomically: true)
+
+        await #expect(throws: SwiftlyError.self) {
+            try await SwiftlyTests.runCommand(Init.self, ["init", "--assume-yes", "--no-modify-profile"])
+        }
+
+        #expect(try String(contentsOf: versionFile) == pin)
+        #expect(try await Config.load().installedToolchains.isEmpty)
+    }
+
+    @Test(.testHomeMockedToolchain()) func initSkipInstallPreservesProjectVersion() async throws {
+        try await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))
+        let versionFile = SwiftlyTests.ctx.currentDirectory / ".swift-version"
+        let pin = "not-a-toolchain\n"
+        try pin.write(to: versionFile, atomically: true)
+
+        try await SwiftlyTests.runCommand(Init.self, ["init", "--assume-yes", "--no-modify-profile", "--skip-install"])
+
+        #expect(try String(contentsOf: versionFile) == pin)
+        #expect(try await Config.load().installedToolchains.isEmpty)
+    }
+
     @Test(.testHome()) func initNoReleaseFallsBackToMainSnapshot() async throws {
         // GIVEN: a fresh account on a distribution with no release toolchain available
         try? await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))

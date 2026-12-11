@@ -59,13 +59,14 @@ struct Uninstall: SwiftlyCommand {
     var toolchains: [String]
 
     @OptionGroup var root: GlobalOptions
+    @OptionGroup var updateCheck: UpdateCheckOptions
 
     mutating func run() async throws {
         try await self.run(Swiftly.createDefaultContext())
     }
 
     mutating func run(_ ctx: SwiftlyCoreContext) async throws {
-        let versionUpdateReminder = try await validateSwiftly(ctx)
+        let versionUpdateReminder = try await validateSwiftly(ctx, skipUpdateCheck: updateCheck.skipUpdateCheck)
         defer {
             versionUpdateReminder()
         }

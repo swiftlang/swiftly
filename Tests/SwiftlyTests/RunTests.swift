@@ -104,6 +104,13 @@ import Darwin
         #expect(nil == selector)
     }
 
+    @Test func skipUpdateCheckFlagIsNotForwardedToTheProxiedCommand() throws {
+        let command = try Run.parse(["--skip-update-check", "swift", "--version"])
+
+        #expect(command.updateCheck.skipUpdateCheck)
+        #expect(command.command == ["swift", "--version"])
+    }
+
     /// Tests the help functionality of the `run` command
     @Test(.testHomeMockedToolchain()) func runHelp() async throws {
         // Test --help is handled correctly

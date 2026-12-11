@@ -7,6 +7,8 @@ struct List: SwiftlyCommand {
         abstract: "List installed toolchains."
     )
 
+    @OptionGroup var updateCheck: UpdateCheckOptions
+
     @Argument(help: ArgumentHelp(
         "A filter to use when listing toolchains.",
         discussion: """
@@ -42,7 +44,7 @@ struct List: SwiftlyCommand {
     }
 
     mutating func run(_ ctx: SwiftlyCoreContext) async throws {
-        let versionUpdateReminder = try await validateSwiftly(ctx)
+        let versionUpdateReminder = try await validateSwiftly(ctx, skipUpdateCheck: updateCheck.skipUpdateCheck)
         defer {
             versionUpdateReminder()
         }

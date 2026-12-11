@@ -11,9 +11,10 @@ struct SelfUninstall: SwiftlyCommand {
     )
 
     @OptionGroup var root: GlobalOptions
+    @OptionGroup var updateCheck: UpdateCheckOptions
 
     private enum CodingKeys: String, CodingKey {
-        case root
+        case root, updateCheck
     }
 
     mutating func run() async throws {
@@ -21,7 +22,7 @@ struct SelfUninstall: SwiftlyCommand {
     }
 
     mutating func run(_ ctx: SwiftlyCoreContext) async throws {
-        _ = try await validateSwiftly(ctx)
+        _ = try await validateSwiftly(ctx, skipUpdateCheck: updateCheck.skipUpdateCheck)
         let swiftlyBin = Swiftly.currentPlatform.swiftlyBinDir(ctx)
 
         guard try await fs.exists(atPath: swiftlyBin) else {

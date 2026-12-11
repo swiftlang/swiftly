@@ -55,12 +55,14 @@ struct Run: SwiftlyCommand {
     ))
     var command: [String]
 
+    @OptionGroup var updateCheck: UpdateCheckOptions
+
     mutating func run() async throws {
         try await self.run(Swiftly.createDefaultContext())
     }
 
     mutating func run(_ ctx: SwiftlyCoreContext) async throws {
-        try await validateSwiftly(ctx)
+        try await validateSwiftly(ctx, skipUpdateCheck: updateCheck.skipUpdateCheck)
 
         var config = try await Config.load(ctx)
 

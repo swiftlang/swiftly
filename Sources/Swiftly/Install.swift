@@ -85,9 +85,10 @@ struct Install: SwiftlyCommand {
     var format: SwiftlyCore.OutputFormat = .text
 
     @OptionGroup var root: GlobalOptions
+    @OptionGroup var updateCheck: UpdateCheckOptions
 
     private enum CodingKeys: String, CodingKey {
-        case version, use, verify, postInstallFile, root, progressFile, format
+        case version, use, verify, postInstallFile, root, updateCheck, progressFile, format
     }
 
     mutating func run() async throws {
@@ -99,7 +100,7 @@ struct Install: SwiftlyCommand {
     }
 
     mutating func run(_ ctx: SwiftlyCoreContext) async throws {
-        let versionUpdateReminder = try await validateSwiftly(ctx)
+        let versionUpdateReminder = try await validateSwiftly(ctx, skipUpdateCheck: updateCheck.skipUpdateCheck)
         defer {
             versionUpdateReminder()
         }

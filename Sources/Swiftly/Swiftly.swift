@@ -30,6 +30,13 @@ public struct GlobalOptions: ParsableArguments {
     public init() {}
 }
 
+struct UpdateCheckOptions: ParsableArguments {
+    @Flag(help: "Skip the automatic check for a newer Swiftly release before running this command")
+    var skipUpdateCheck: Bool = false
+
+    init() {}
+}
+
 public struct Swiftly: SwiftlyCommand {
     public static let configuration = CommandConfiguration(
         abstract: "A utility for installing and managing Swift toolchains.",
@@ -97,7 +104,10 @@ extension Data {
 
 extension SwiftlyCommand {
     @discardableResult
-    public mutating func validateSwiftly(_ ctx: SwiftlyCoreContext) async throws -> () -> Void {
+    public mutating func validateSwiftly(
+        _ ctx: SwiftlyCoreContext,
+        skipUpdateCheck: Bool = false
+    ) async throws -> () -> Void {
         for requiredDir in Swiftly.requiredDirectories(ctx) {
             guard try await fs.exists(atPath: requiredDir) else {
                 do {
@@ -113,7 +123,9 @@ extension SwiftlyCommand {
         let config = try await Config.load(ctx)
 
         let shouldUpdateSwiftly: Bool
-        if !config.isUpdateCheckDue(now: ctx.now()) {
+        if skipUpdateCheck {
+            shouldUpdateSwiftly = false
+        } else if !config.isUpdateCheckDue(now: ctx.now()) {
             // Check isn't due, don't check again
             shouldUpdateSwiftly = (config.latestSwiftlyVersion ?? SwiftlyCore.version) > SwiftlyCore.version
         } else if let swiftlyRelease = try? await ctx.httpClient.getCurrentSwiftlyRelease() {

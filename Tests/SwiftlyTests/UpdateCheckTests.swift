@@ -50,14 +50,19 @@ import Testing
     }
 
     /// Run the check that every regular command performs on startup.
-    func runValidate(lastCheck: Date?, cachedVersion: SwiftlyVersion? = SwiftlyCore.version) async throws -> CheckState {
+    func runValidate(
+        lastCheck: Date?,
+        cachedVersion: SwiftlyVersion? = SwiftlyCore.version,
+        arguments: [String] = []
+    ) async throws -> CheckState {
         try await self.runCheck(
             serverVersion: Self.newMinorVersion,
             lastCheck: lastCheck,
             cachedVersion: cachedVersion
         ) { ctx in
-            var command = try List.parse([])
-            try await command.validateSwiftly(ctx)
+            var command = try List.parse(arguments)
+            let skipUpdateCheck = command.updateCheck.skipUpdateCheck
+            try await command.validateSwiftly(ctx, skipUpdateCheck: skipUpdateCheck)
         }
     }
 
@@ -69,6 +74,11 @@ import Testing
     @Test func firstCheckQueriesServer() async throws {
         let state = try await self.runValidate(lastCheck: nil, cachedVersion: nil)
         #expect(state == Self.fetched)
+    }
+
+    @Test func skipUpdateCheckDoesNotQueryServer() async throws {
+        let state = try await self.runValidate(lastCheck: nil, cachedVersion: nil, arguments: ["--skip-update-check"])
+        #expect(state == CheckState(lastCheck: nil, latestVersion: nil))
     }
 
     @Test func checkWithinIntervalIsSkipped() async throws {

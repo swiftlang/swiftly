@@ -18,6 +18,7 @@ struct Use: SwiftlyCommand {
     var format: SwiftlyCore.OutputFormat = .text
 
     @OptionGroup var root: GlobalOptions
+    @OptionGroup var updateCheck: UpdateCheckOptions
 
     @Argument(help: ArgumentHelp(
         "The toolchain to use.",
@@ -69,7 +70,7 @@ struct Use: SwiftlyCommand {
     }
 
     mutating func run(_ ctx: SwiftlyCoreContext) async throws {
-        let versionUpdateReminder = try await validateSwiftly(ctx)
+        let versionUpdateReminder = try await validateSwiftly(ctx, skipUpdateCheck: updateCheck.skipUpdateCheck)
         defer {
             versionUpdateReminder()
         }

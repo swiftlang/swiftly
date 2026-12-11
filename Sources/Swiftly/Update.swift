@@ -61,6 +61,7 @@ struct Update: SwiftlyCommand {
     var toolchain: String?
 
     @OptionGroup var root: GlobalOptions
+    @OptionGroup var updateCheck: UpdateCheckOptions
 
     @Flag(inversion: .prefixedNo, help: "Verify (or not) the toolchain's PGP signature before proceeding with installation.")
     var verify = true
@@ -75,7 +76,7 @@ struct Update: SwiftlyCommand {
     var postInstallFile: FilePath?
 
     private enum CodingKeys: String, CodingKey {
-        case toolchain, root, verify, postInstallFile
+        case toolchain, root, updateCheck, verify, postInstallFile
     }
 
     mutating func run() async throws {
@@ -83,7 +84,7 @@ struct Update: SwiftlyCommand {
     }
 
     public mutating func run(_ ctx: SwiftlyCoreContext) async throws {
-        let versionUpdateReminder = try await validateSwiftly(ctx)
+        let versionUpdateReminder = try await validateSwiftly(ctx, skipUpdateCheck: updateCheck.skipUpdateCheck)
         defer {
             versionUpdateReminder()
         }

@@ -17,11 +17,12 @@ struct SelfUpdate: SwiftlyCommand {
     )
 
     @OptionGroup var root: GlobalOptions
+    @OptionGroup var updateCheck: UpdateCheckOptions
 
     @Option(help: .hidden) var toVersion: SwiftlyVersion? = nil
 
     private enum CodingKeys: String, CodingKey {
-        case root, toVersion
+        case root, updateCheck, toVersion
     }
 
     mutating func run() async throws {
@@ -29,7 +30,7 @@ struct SelfUpdate: SwiftlyCommand {
     }
 
     mutating func run(_ ctx: SwiftlyCoreContext) async throws {
-        try await validateSwiftly(ctx)
+        try await validateSwiftly(ctx, skipUpdateCheck: updateCheck.skipUpdateCheck)
 
         let swiftlyBin = Swiftly.currentPlatform.swiftlyBinDir(ctx) / "swiftly"
         guard try await fs.exists(atPath: swiftlyBin) else {

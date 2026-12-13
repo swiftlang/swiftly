@@ -552,9 +552,9 @@ public struct Linux: Platform {
         }
     }
 
-    private func manualSelectPlatform(_ ctx: SwiftlyCoreContext, _ platformPretty: String?) async
-        -> PlatformDefinition
-    {
+    private func manualSelectPlatform(
+        _ ctx: SwiftlyCoreContext, _ platformPretty: String?, suggestedPlatform: PlatformDefinition? = nil
+    ) async -> PlatformDefinition {
         if let platformPretty {
             await ctx.message(
                 "\(platformPretty) is not an officially supported platform, but the toolchains for another platform may still work on it."
@@ -565,8 +565,10 @@ public struct Linux: Platform {
             )
         }
 
-        let selections = self.linuxPlatforms.enumerated().map { "\($0 + 1)) \($1.namePretty)" }.joined(
-            separator: "\n")
+        let selections = self.linuxPlatforms.enumerated().map { index, platform in
+            let suggestion = platform == suggestedPlatform ? " (suggested)" : ""
+            return "\(index + 1)) \(platform.namePretty)\(suggestion)"
+        }.joined(separator: "\n")
 
         await ctx.message(
             """
@@ -631,6 +633,7 @@ public struct Linux: Platform {
         var id: String?
         var idlike: String?
         var versionID: String?
+        var ubuntuCodename: String?
         for info in releaseInfo.split(separator: "\n").map(String.init) {
             if info.hasPrefix("ID=") {
                 id = String(info.dropFirst("ID=".count)).replacingOccurrences(of: "\"", with: "")
@@ -644,6 +647,9 @@ public struct Linux: Platform {
                 platformPretty = String(info.dropFirst("PRETTY_NAME=".count)).replacingOccurrences(
                     of: "\"", with: ""
                 )
+            } else if info.hasPrefix("UBUNTU_CODENAME=") {
+                ubuntuCodename = String(info.dropFirst("UBUNTU_CODENAME=".count))
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
             }
         }
 
@@ -701,7 +707,15 @@ public struct Linux: Platform {
         } else {
             await ctx.message(message)
         }
-        return await self.manualSelectPlatform(ctx, platformPretty)
+        let ubuntuPlatformsByCodename: [String: PlatformDefinition] = [
+            "bionic": .ubuntu1804,
+            "focal": .ubuntu2004,
+            "jammy": .ubuntu2204,
+            "noble": .ubuntu2404,
+            "resolute": .ubuntu2604,
+        ]
+        let suggestedPlatform = ubuntuCodename.flatMap { ubuntuPlatformsByCodename[$0] }
+        return await self.manualSelectPlatform(ctx, platformPretty, suggestedPlatform: suggestedPlatform)
     }
 
     public func getShell() async throws -> String {

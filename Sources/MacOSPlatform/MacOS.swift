@@ -248,8 +248,21 @@ public struct MacOS: Platform {
     }
 
     public func getShell() async throws -> String {
-        for (_, value) in try await sys.dscl(datasource: ".").read(path: fs.home, key: ["UserShell"]).properties(self) {
-            return value
+        try await self.getShell(userName: ProcessInfo.processInfo.userName)
+    }
+
+    func getShell(userName: String, executable: Executable = sys.dsclCommand.defaultExecutable) async throws -> String {
+        // Directory Service records use account names, not home paths such as /var/root.
+        let userRecord = FilePath("/Users/\(userName)")
+        do {
+            for (key, value) in try await sys.dscl(executable: executable, datasource: ".").read(path: userRecord, key: ["UserShell"]).properties(self) {
+                let shell = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                if key == "UserShell", !shell.isEmpty {
+                    return shell
+                }
+            }
+        } catch is RunProgramError {
+            // An unavailable account record must not prevent initialization.
         }
 
         // Fall back to zsh on macOS

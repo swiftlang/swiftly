@@ -44,13 +44,18 @@ struct Init: SwiftlyCommand {
     var platform: String?
     @Flag(help: "Skip installing the latest toolchain")
     var skipInstall: Bool = false
+    @Option(help: ArgumentHelp(
+        "Write toolchain download progress in JSONL format.",
+        discussion: "Provide an empty writable file or named pipe that already exists. This option is ignored with --skip-install."
+    ))
+    var progressFile: FilePath?
     @Flag(help: "Quiet shell follow up commands")
     var quietShellFollowup: Bool = false
 
     @OptionGroup var root: GlobalOptions
 
     private enum CodingKeys: String, CodingKey {
-        case noModifyProfile, overwrite, platform, skipInstall, root, quietShellFollowup
+        case noModifyProfile, overwrite, platform, skipInstall, progressFile, root, quietShellFollowup
     }
 
     public mutating func validate() throws {}
@@ -60,11 +65,31 @@ struct Init: SwiftlyCommand {
     }
 
     mutating func run(_ ctx: SwiftlyCoreContext = Swiftly.createDefaultContext()) async throws {
-        try await Self.execute(ctx, assumeYes: self.root.assumeYes, noModifyProfile: self.noModifyProfile, overwrite: self.overwrite, platform: self.platform, verbose: self.root.verbose, skipInstall: self.skipInstall, quietShellFollowup: self.quietShellFollowup)
+        try await Self.execute(
+            ctx,
+            assumeYes: self.root.assumeYes,
+            noModifyProfile: self.noModifyProfile,
+            overwrite: self.overwrite,
+            platform: self.platform,
+            verbose: self.root.verbose,
+            skipInstall: self.skipInstall,
+            quietShellFollowup: self.quietShellFollowup,
+            progressFile: self.progressFile
+        )
     }
 
     /// Initialize the installation of swiftly.
-    static func execute(_ ctx: SwiftlyCoreContext, assumeYes: Bool, noModifyProfile: Bool, overwrite: Bool, platform: String?, verbose: Bool, skipInstall: Bool, quietShellFollowup: Bool) async throws {
+    static func execute(
+        _ ctx: SwiftlyCoreContext,
+        assumeYes: Bool,
+        noModifyProfile: Bool,
+        overwrite: Bool,
+        platform: String?,
+        verbose: Bool,
+        skipInstall: Bool,
+        quietShellFollowup: Bool,
+        progressFile: FilePath? = nil
+    ) async throws {
         try await Swiftly.currentPlatform.verifySwiftlySystemPrerequisites()
 
         let homeDirRaw = Swiftly.currentPlatform.swiftlyHomeDir(ctx)
@@ -409,7 +434,16 @@ struct Init: SwiftlyCommand {
             }
 
             if let installVersion {
-                (postInstall, pathChanged) = try await Install.execute(ctx, version: installVersion, &config, useInstalledToolchain: true, verifySignature: true, verbose: verbose, assumeYes: assumeYes)
+                (postInstall, pathChanged) = try await Install.execute(
+                    ctx,
+                    version: installVersion,
+                    &config,
+                    useInstalledToolchain: true,
+                    verifySignature: true,
+                    verbose: verbose,
+                    assumeYes: assumeYes,
+                    progressFile: progressFile
+                )
             }
         }
 

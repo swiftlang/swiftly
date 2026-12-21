@@ -68,6 +68,41 @@ import Testing
         }
     }
 
+    @Test(.testHomeMockedToolchain()) func initProgressFile() async throws {
+        try await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))
+        let progressFile = Swiftly.currentPlatform.swiftlyHomeDir(SwiftlyTests.ctx) / "progress.jsonl"
+        try await fs.create(file: progressFile)
+
+        try await SwiftlyTests.runCommand(Init.self, [
+            "init", "--assume-yes", "--no-modify-profile", "--progress-file", progressFile.string,
+        ])
+
+        let decoder = JSONDecoder()
+        let contents = try String(contentsOfFile: progressFile.string, encoding: .utf8)
+        let events = try contents.split(separator: "\n").map {
+            try decoder.decode(ProgressInfo.self, from: Data($0.utf8))
+        }
+        guard case .step(_, 100, _) = events.dropLast().last,
+              case .complete(success: true) = events.last
+        else {
+            Issue.record("Expected 100% download progress followed by successful completion, got \(events)")
+            return
+        }
+    }
+
+    @Test(.testHome()) func initProgressFileWithSkipInstall() async throws {
+        try await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))
+        let progressFile = Swiftly.currentPlatform.swiftlyHomeDir(SwiftlyTests.ctx) / "progress.jsonl"
+        let original = Data("unchanged".utf8)
+        try await fs.create(file: progressFile, contents: original)
+
+        try await SwiftlyTests.runCommand(Init.self, [
+            "init", "--assume-yes", "--no-modify-profile", "--skip-install", "--progress-file", progressFile.string,
+        ])
+
+        #expect(try await fs.cat(atPath: progressFile) == original)
+    }
+
     @Test(.testHome()) func initOverwrite() async throws {
         // GIVEN: a user account with swiftly already installed
         try? await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))

@@ -456,7 +456,7 @@ written to this file as commands that can be run after the installation.
 Perform swiftly initialization into your user account.
 
 ```
-swiftly init [--no-modify-profile] [--overwrite] [--platform=<platform>] [--skip-install] [--quiet-shell-followup] [--assume-yes] [--verbose] [--version] [--help]
+swiftly init [--no-modify-profile] [--overwrite] [--platform=<platform>] [--skip-install] [--progress-file=<progress-file>] [--quiet-shell-followup] [--assume-yes] [--verbose] [--version] [--help]
 ```
 
 **--no-modify-profile:**
@@ -477,6 +477,13 @@ swiftly init [--no-modify-profile] [--overwrite] [--platform=<platform>] [--skip
 **--skip-install:**
 
 *Skip installing the latest toolchain*
+
+
+**--progress-file=\<progress-file\>:**
+
+*Write toolchain download progress in JSONL format.*
+
+Provide an empty writable file or named pipe that already exists. This option is ignored with --skip-install.
 
 
 **--quiet-shell-followup:**

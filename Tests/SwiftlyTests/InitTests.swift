@@ -124,6 +124,62 @@ import Testing
         #expect(try await fs.exists(atPath: Swiftly.currentPlatform.swiftlyToolchainsDir(SwiftlyTests.ctx) / "foo.txt"))
     }
 
+    @Test(.testHome(), arguments: [false, true]) func initExistingVersionWarns(assumeYes: Bool) async throws {
+        let ctx = SwiftlyTests.ctx
+        let home = Swiftly.currentPlatform.swiftlyHomeDir(ctx)
+        let configFile = Swiftly.currentPlatform.swiftlyConfigFile(ctx)
+        let originalConfig = try await fs.cat(atPath: configFile)
+        let envFile = home / "env.sh"
+        let customEnvironment = Data("# custom shell environment\n".utf8)
+        try customEnvironment.write(to: envFile)
+        let marker = Swiftly.currentPlatform.swiftlyToolchainsDir(ctx) / "keep.txt"
+        try Data("keep".utf8).write(to: marker)
+
+        var arguments = ["init", "--skip-install"]
+        if assumeYes {
+            arguments.append("--assume-yes")
+        }
+        let output = try await SwiftlyTests.runWithMockedIO(Init.self, arguments, input: ["n"])
+        let message = output.joined(separator: "\n")
+
+        #expect(message.contains("Swiftly \(SwiftlyCore.version) is already installed"))
+        #expect(message.contains(home.string))
+        #expect(message.contains("The existing installation will be updated."))
+        #expect(!message.contains("Proceed?"))
+        #expect(try await fs.cat(atPath: configFile) == originalConfig)
+        #expect(try await fs.cat(atPath: envFile) == customEnvironment)
+        #expect(try await fs.exists(atPath: marker))
+    }
+
+    @Test(.testHome()) func initFreshDoesNotWarnAboutExistingVersion() async throws {
+        try await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))
+
+        let output = try await SwiftlyTests.runWithMockedIO(Init.self, ["init", "--assume-yes", "--skip-install", "--no-modify-profile"])
+
+        #expect(!output.joined(separator: "\n").contains("is already installed"))
+        #expect(try await Config.load().version == SwiftlyCore.version)
+    }
+
+    @Test(.testHome()) func initOverwriteWarnsBeforeConfirmation() async throws {
+        let ctx = SwiftlyTests.ctx
+        let configFile = Swiftly.currentPlatform.swiftlyConfigFile(ctx)
+        let originalConfig = try await fs.cat(atPath: configFile)
+        let marker = Swiftly.currentPlatform.swiftlyToolchainsDir(ctx) / "keep.txt"
+        try Data("keep".utf8).write(to: marker)
+
+        let output = try await SwiftlyTests.runWithMockedIO(
+            Init.self, ["init", "--overwrite", "--skip-install"], input: ["n"], throws: SwiftlyError.self
+        )
+        let warningIndex = try #require(output.firstIndex { $0.contains("is already installed") })
+        let overwriteIndex = try #require(output.firstIndex { $0.contains("The existing installation and installed toolchains will be overwritten.") })
+        let promptIndex = try #require(output.firstIndex { $0.contains("Proceed?") })
+
+        #expect(warningIndex < promptIndex)
+        #expect(overwriteIndex < promptIndex)
+        #expect(try await fs.cat(atPath: configFile) == originalConfig)
+        #expect(try await fs.exists(atPath: marker))
+    }
+
     @Test(.testHome()) func initNoReleaseFallsBackToMainSnapshot() async throws {
         // GIVEN: a fresh account on a distribution with no release toolchain available
         try? await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))

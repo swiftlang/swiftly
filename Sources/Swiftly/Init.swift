@@ -159,6 +159,13 @@ struct Init: SwiftlyCommand {
             """
         }
 
+        if let config, config.version == SwiftlyCore.version {
+            await ctx.message("Swiftly \(config.version) is already installed in \(homeDirRaw).")
+            await ctx.message(overwrite
+                ? "The existing installation and installed toolchains will be overwritten."
+                : "The existing installation will be updated.")
+        }
+
         if var config, !overwrite && !migrations.filter({ $0.matches(config.version) }).isEmpty {
             // This is a simple upgrade from the 0.4.0 pre-releases, or 1.x
 

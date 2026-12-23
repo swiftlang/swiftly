@@ -203,9 +203,7 @@ struct Install: SwiftlyCommand {
             for p in proxiesToCreate {
                 let proxy = Swiftly.currentPlatform.swiftlyBinDir(ctx) / p
 
-                if try await fs.exists(atPath: proxy) {
-                    try await fs.remove(atPath: proxy)
-                }
+                try FileManager.default.deleteIfExists(atPath: proxy)
 
                 try await fs.symlink(atPath: proxy, linkPath: proxyTo)
 

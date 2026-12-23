@@ -284,6 +284,20 @@ public struct MacOS: Platform {
             ])
         }
 
+        if toolchain == .xcode {
+            // Xcode also provides tools outside its toolchain, such as lldb-dap.
+            let result = try await run(.path(SystemPackage.FilePath("/usr/bin/xcode-select")), arguments: ["--print-path"], output: .string(limit: 1024 * 10))
+            let developerDirectory = result.standardOutput.trimmingCharacters(in: .newlines)
+            guard result.terminationStatus.isSuccess, !developerDirectory.isEmpty else {
+                return newEnv
+            }
+
+            let developerBin = (FilePath(developerDirectory) / "usr/bin").string
+            let pathComponents = path.split(separator: ":", omittingEmptySubsequences: false)
+            let updatedPath = pathComponents.contains(Substring(developerBin)) ? path : "\(path):\(developerBin)"
+            return newEnv.updating(["PATH": updatedPath])
+        }
+
         guard let bundleID = try await findToolchainBundleID(ctx, toolchain) else {
             return newEnv
         }

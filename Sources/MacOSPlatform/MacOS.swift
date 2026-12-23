@@ -293,11 +293,9 @@ public struct MacOS: Platform {
             }
 
             let developerBin = (FilePath(developerDirectory) / "usr/bin").string
-            var pathComponents = path.split(separator: ":").map(String.init)
-            if !pathComponents.contains(developerBin) {
-                pathComponents.append(developerBin)
-            }
-            return newEnv.updating(["PATH": pathComponents.joined(separator: ":")])
+            let pathComponents = path.split(separator: ":", omittingEmptySubsequences: false)
+            let updatedPath = pathComponents.contains(Substring(developerBin)) ? path : "\(path):\(developerBin)"
+            return newEnv.updating(["PATH": updatedPath])
         }
 
         guard let bundleID = try await findToolchainBundleID(ctx, toolchain) else {

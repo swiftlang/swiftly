@@ -111,6 +111,32 @@ import Darwin
         #expect(result.standardOutput == location.standardOutput)
     }
 
+    @Test(
+        .mockedSwiftlyVersion(), .testHome(),
+        arguments: [
+            "/existing/tools:/usr/bin",
+            "/existing tools/bin::/usr/bin:",
+            "DEVELOPER_BIN:/existing/tools",
+            "/existing/tools:DEVELOPER_BIN",
+        ]
+    )
+    func xcodeDeveloperToolsPreservePath(_ originalPath: String) async throws {
+        let developer = try await run(.path(FilePath("/usr/bin/xcode-select")), arguments: ["--print-path"], output: .string(limit: 1024 * 10))
+        #expect(developer.terminationStatus.isSuccess)
+        let directory = developer.standardOutput.trimmingCharacters(in: .newlines)
+        let developerBin = (FilePath(directory) / "usr/bin").string
+        let path = originalPath.replacingOccurrences(of: "DEVELOPER_BIN", with: developerBin)
+
+        let environment = try await Swiftly.currentPlatform.updateEnvironmentWithToolchain(
+            SwiftlyTests.ctx, .custom(["PATH": path]), .xcode, path: path
+        )
+        let result = try await run(.path(FilePath("/usr/bin/printenv")), arguments: ["PATH"], environment: environment, output: .string(limit: 1024 * 10))
+
+        let expected = originalPath.contains("DEVELOPER_BIN") ? path : "\(path):\(developerBin)"
+        #expect(result.terminationStatus.isSuccess)
+        #expect(result.standardOutput == expected + "\n")
+    }
+
     @Test(.mockedSwiftlyVersion(), .testHome()) func findXcodeToolchainLocation() async throws {
         // GIVEN: the xcode toolchain
         // AND there is xcode installed

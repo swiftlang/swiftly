@@ -92,6 +92,25 @@ import Darwin
     }
 
 #if os(macOS)
+    @Test(.mockedSwiftlyVersion(), .testHome(), arguments: ["swift", "lldb-dap"])
+    func findXcodeTools(_ tool: String) async throws {
+        // Command Line Tools installations may not include lldb-dap.
+        let location = try await run(.path(FilePath("/usr/bin/xcrun")), arguments: ["--find", tool], output: .string(limit: 1024 * 10))
+        guard location.terminationStatus.isSuccess else { return }
+
+        let toolchainBin = try await Swiftly.currentPlatform.findToolchainLocation(SwiftlyTests.ctx, .xcode) / "usr/bin"
+        let environment = try await Swiftly.currentPlatform.updateEnvironmentWithToolchain(
+            SwiftlyTests.ctx,
+            .custom(["PATH": toolchainBin.string]),
+            .xcode,
+            path: toolchainBin.string
+        )
+
+        let result = try await run(.path(FilePath("/usr/bin/which")), arguments: [tool], environment: environment, output: .string(limit: 1024 * 10))
+        #expect(result.terminationStatus.isSuccess)
+        #expect(result.standardOutput == location.standardOutput)
+    }
+
     @Test(.mockedSwiftlyVersion(), .testHome()) func findXcodeToolchainLocation() async throws {
         // GIVEN: the xcode toolchain
         // AND there is xcode installed

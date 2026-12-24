@@ -569,6 +569,8 @@ public struct SwiftExecutable {
 /// An `HTTPRequestExecutor` which will return a mocked response to any toolchain download requests.
 /// All other requests are performed using an actual HTTP client.
 public final actor MockToolchainDownloader: HTTPRequestExecutor {
+    public private(set) var toolchainDownloadCount = 0
+
     private static func releaseURLRegex() -> Regex<(Substring, Substring, Substring, Substring?)> {
         try! Regex("swift-(\\d+)\\.(\\d+)(?:\\.(\\d+))?-RELEASE")
     }
@@ -745,7 +747,8 @@ public final actor MockToolchainDownloader: HTTPRequestExecutor {
     }
 
     public func getSwiftToolchainFile(_ toolchainFile: ToolchainFile) async throws -> OpenAPIRuntime.HTTPBody {
-        try await self.makeToolchainDownloadResponse(from: self.makeToolchainDownloadURL(toolchainFile))
+        self.toolchainDownloadCount += 1
+        return try await self.makeToolchainDownloadResponse(from: self.makeToolchainDownloadURL(toolchainFile))
     }
 
     public func getSwiftToolchainFileSignature(_ toolchainFile: ToolchainFile) async throws

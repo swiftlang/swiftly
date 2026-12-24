@@ -138,9 +138,21 @@ struct Install: SwiftlyCommand {
                     """)
             }
 
-            try Data(postInstallScript.utf8).write(
-                to: postInstallFile, options: .atomic
-            )
+            try Self.writePostInstallScript(postInstallScript, to: postInstallFile, version: toolchainVersion)
+        }
+    }
+
+    static func writePostInstallScript(_ script: String, to file: FilePath, version: ToolchainVersion) throws {
+        do {
+            try Data(script.utf8).write(to: file, options: .atomic)
+        } catch {
+            throw SwiftlyError(message: """
+            \(version) is installed, but its post-installation commands could not be written to \(file).
+            \(error)
+
+            You can run these commands manually:
+            \(script)
+            """)
         }
     }
 

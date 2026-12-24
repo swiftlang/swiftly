@@ -278,6 +278,19 @@ struct Install: SwiftlyCommand {
             )
         }
 
+        if version != .xcode {
+            let toolchainsDirectory = Swiftly.currentPlatform.swiftlyToolchainsDir(ctx)
+            let toolchainDirectory = try await Swiftly.currentPlatform.findToolchainLocation(ctx, version)
+            let writeDirectory = try await fs.exists(atPath: toolchainDirectory) ? toolchainDirectory : toolchainsDirectory
+            let writeCheck = writeDirectory / ".swiftly-write-check-\(UUID())"
+            do {
+                try await fs.mkdir(atPath: writeCheck)
+                try await fs.remove(atPath: writeCheck)
+            } catch {
+                throw SwiftlyError(message: "Unable to write to toolchain directory \"\(writeDirectory)\": \(error)")
+            }
+        }
+
         // Ensure the system is set up correctly before downloading it. Problems that prevent installation
         //  will throw, while problems that prevent use of the toolchain will be written out as a post install
         //  script for the user to run afterwards.

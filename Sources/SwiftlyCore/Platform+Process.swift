@@ -12,6 +12,15 @@ extension Subprocess.Executable {
         .path(System.FilePath(filePath.string))
     }
 #endif
+
+    public func resolveExecutableFilePath(in environment: Environment) async throws -> SystemPackage.FilePath {
+        let resolved = try await self.resolveExecutablePath(in: environment)
+#if os(macOS)
+        return SystemPackage.FilePath(resolved.string)
+#else
+        return resolved
+#endif
+    }
 }
 
 extension Platform {

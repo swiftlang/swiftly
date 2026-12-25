@@ -2,9 +2,106 @@ import ArgumentParser
 import Foundation
 import Subprocess
 import SwiftlyCore
+import SystemPackage
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 
 @main
 public enum Proxy {
+    static let proxyInProgressEnvKey: Environment.Key = "SWIFTLY_PROXY_IN_PROGRESS"
+    static let maxProxyDepth = 16
+
+    static func makeProxyConfiguration(
+        _ ctx: SwiftlyCoreContext,
+        toolchain: ToolchainVersion,
+        binName: String,
+        arguments: [String],
+        baseEnvironment: Environment = .inherit,
+        incomingProxyEnv: String? = ProcessInfo.processInfo.environment[Proxy.proxyInProgressEnvKey.rawValue],
+        currentExecutable: FilePath? = nil,
+        maxProxyDepth: Int = Proxy.maxProxyDepth
+    ) async throws -> Configuration {
+        var proxyPath = incomingProxyEnv?
+            .split(separator: ":")
+            .map(String.init) ?? []
+        proxyPath.append(binName)
+
+        guard proxyPath.count <= maxProxyDepth else {
+            throw SwiftlyError(
+                message: "Circular swiftly proxy invocation: exceeded maximum proxy depth of \(maxProxyDepth). Cycle list: \(proxyPath.joined(separator: " -> "))"
+            )
+        }
+
+        let env = try await Swiftly.currentPlatform.proxyEnvironment(ctx, env: baseEnvironment, toolchain: toolchain)
+        let resolvedPath = try await Executable.name(binName).resolveExecutableFilePath(in: env)
+
+        let selfExecutable: FilePath?
+        if let currentExecutable {
+            selfExecutable = currentExecutable
+        } else {
+            selfExecutable = await Self.currentExecutablePath(ctx)
+        }
+
+        if let selfExecutable, Self.refersToSameFile(resolvedPath, selfExecutable) {
+            throw SwiftlyError(
+                message: "Circular swiftly proxy invocation: '\(binName)' resolved to swiftly itself (\(resolvedPath)). Cycle list: \(proxyPath.joined(separator: " -> "))"
+            )
+        }
+
+        return Configuration(
+            executable: .path(resolvedPath),
+            arguments: Arguments(arguments),
+            environment: env.updating([
+                Self.proxyInProgressEnvKey: proxyPath.joined(separator: ":"),
+            ])
+        )
+    }
+
+    static func currentExecutablePath(_ ctx: SwiftlyCoreContext) async -> FilePath? {
+#if os(Linux)
+        let procSelfExe = FilePath("/proc/self/exe")
+        if (try? await fs.exists(atPath: procSelfExe)) == true {
+            return procSelfExe
+        }
+#endif
+        if let executablePath = Bundle.main.executablePath {
+            return FilePath(executablePath)
+        }
+        return try? await Swiftly.currentPlatform.findSwiftlyBin(ctx)
+    }
+
+    static func fileIdentity(at path: FilePath) -> (device: UInt64, inode: UInt64)? {
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        var status = stat()
+        guard path.string.withCString({ stat($0, &status) == 0 }) else {
+            return nil
+        }
+        return (
+            device: UInt64(truncatingIfNeeded: status.st_dev),
+            inode: UInt64(truncatingIfNeeded: status.st_ino)
+        )
+#else
+        return nil
+#endif
+    }
+
+    static func refersToSameFile(_ lhs: FilePath, _ rhs: FilePath) -> Bool {
+        if let lhsID = Self.fileIdentity(at: lhs),
+           let rhsID = Self.fileIdentity(at: rhs)
+        {
+            return lhsID == rhsID
+        }
+
+        let resolvedLhs = URL(fileURLWithPath: lhs.string).resolvingSymlinksInPath().standardizedFileURL.path
+        let resolvedRhs = URL(fileURLWithPath: rhs.string).resolvingSymlinksInPath().standardizedFileURL.path
+        return resolvedLhs == resolvedRhs
+    }
+
     static func main() async throws {
         let ctx = SwiftlyCoreContext()
 
@@ -64,25 +161,11 @@ public enum Proxy {
                 throw SwiftlyError(message: "No installed swift toolchain is selected from either from a .swift-version file, or the default. You can try using one that's already installed with `swiftly use <toolchain version>` or install a new toolchain to use with `swiftly install --use <toolchain version>`.")
             }
 
-            var proxyPath = ProcessInfo
-                .processInfo.environment["SWIFTLY_PROXY_IN_PROGRESS"]?
-                .split(separator: ":").map(String.init) ?? []
-
-            guard proxyPath.isEmpty else {
-                proxyPath.append(binName)
-                throw SwiftlyError(message: "Circular swiftly proxy invocation: Cycle list: \(proxyPath.joined(separator: " -> "))")
-            }
-            proxyPath.append(binName)
-
-            let env = try await Swiftly.currentPlatform.proxyEnvironment(ctx, env: .inherit, toolchain: toolchain)
-
-            let cmdConfig = Configuration(
-                executable: .name(binName),
-                arguments: Arguments(Array(CommandLine.arguments[1...])),
-                environment: env.updating([
-                    "SWIFTLY_PROXY_IN_PROGRESS":
-                        proxyPath.joined(separator: ":"),
-                ])
+            let cmdConfig = try await Self.makeProxyConfiguration(
+                ctx,
+                toolchain: toolchain,
+                binName: binName,
+                arguments: Array(CommandLine.arguments[1...])
             )
 
             let cmdResult = try await Subprocess.run(

@@ -63,11 +63,15 @@ struct SelfUninstall: SwiftlyCommand {
         . "\(swiftlyHome / "env.sh")"
         """
 
+        let escapedShSourceLine = ". \(Swiftly.currentPlatform.escapePathForShell(swiftlyHome / "env.sh"))"
+        let escapedFishSourceLine = "source \(Swiftly.currentPlatform.escapePathForShell(swiftlyHome / "env.fish"))"
+
         var profilePaths: [FilePath] = [
             userHome / ".zprofile",
             userHome / ".bash_profile",
             userHome / ".bash_login",
             userHome / ".profile",
+            userHome / ".bashrc",
         ]
 
         // Add fish shell config path
@@ -87,7 +91,8 @@ struct SelfUninstall: SwiftlyCommand {
             let isFish = path.extension == "fish"
             let sourceLine = isFish ? fishSourceLine : shSourceLine
             let contents = try String(contentsOf: path, encoding: .utf8)
-            let linesToRemove = [sourceLine, commentLine]
+            let escapedSourceLine = isFish ? escapedFishSourceLine : escapedShSourceLine
+            let linesToRemove = [sourceLine, escapedSourceLine, commentLine]
             var updatedContents = contents
             for line in linesToRemove where contents.contains(line) {
                 updatedContents = updatedContents.replacingOccurrences(of: line, with: "")

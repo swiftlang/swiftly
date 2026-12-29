@@ -54,7 +54,7 @@ import Testing
             // AND: it sources the script from the user profile
             if let envScript {
                 var foundSourceLine = false
-                for p in [".profile", ".zprofile", ".bash_profile", ".bash_login", ".config/fish/conf.d/swiftly.fish"] {
+                for p in [".profile", ".zprofile", ".bash_profile", ".bash_login", ".bashrc", ".config/fish/conf.d/swiftly.fish"] {
                     let profile = SwiftlyTests.ctx.mockedHomeDir! / p
                     if try await fs.exists(atPath: profile) {
                         if let profileContents = try? String(contentsOf: profile), profileContents.contains(envScript.string) {
@@ -64,9 +64,72 @@ import Testing
                     }
                 }
                 #expect(foundSourceLine)
+#if os(Linux)
+                if shell.hasSuffix("bash") {
+                    let bashRC = SwiftlyTests.ctx.mockedHomeDir! / ".bashrc"
+                    #expect(try await fs.exists(atPath: bashRC))
+                    #expect(try String(contentsOf: bashRC).contains(envScript.string))
+                }
+#endif
             }
         }
     }
+
+#if os(Linux)
+    @Test(.testHome(), arguments: [".profile", ".bash_profile", ".bash_login"])
+    func initBashInteractiveShell(_ loginProfile: String) async throws {
+        let home = try #require(SwiftlyTests.ctx.mockedHomeDir)
+        try await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))
+        let userSetting = "export SWIFTLY_TEST_RC_MARKER=kept\n"
+        try Data(userSetting.utf8).write(to: home / ".bashrc")
+        try Data("# Existing login configuration\n".utf8).write(to: home / loginProfile)
+
+        var ctx = SwiftlyTests.ctx
+        ctx.mockedShell = "/bin/bash"
+        try await SwiftlyTests.$ctx.withValue(ctx) {
+            try await SwiftlyTests.runCommand(Init.self, ["init", "--assume-yes", "--skip-install"])
+
+            let envScript = Swiftly.currentPlatform.swiftlyHomeDir(ctx) / "env.sh"
+            let binDir = Swiftly.currentPlatform.swiftlyBinDir(ctx)
+            #expect(try String(contentsOf: home / loginProfile).contains(envScript.string))
+            #expect(try String(contentsOf: home / ".bashrc").hasPrefix(userSetting))
+
+            // A new interactive non-login shell starts with the desktop's old PATH.
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/bash")
+            process.arguments = ["--noprofile", "-ic", """
+            printf '%s\\n' "$SWIFTLY_TEST_RC_MARKER" "$PATH"
+            . "$HOME/$SWIFTLY_TEST_LOGIN_PROFILE"
+            printf '%s\\n' "$PATH"
+            """]
+            process.environment = ["HOME": home.string, "PATH": "/usr/bin:/bin", "SWIFTLY_TEST_LOGIN_PROFILE": loginProfile]
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            let outputData = try output.fileHandleForReading.readToEnd()
+            let data = try #require(outputData)
+            #expect(process.terminationStatus == 0)
+            #expect(String(decoding: data, as: UTF8.self) == "kept\n\(binDir):/usr/bin:/bin\n\(binDir):/usr/bin:/bin\n")
+        }
+    }
+
+    @Test(.testHome())
+    func initBashNoModifyProfile() async throws {
+        let home = try #require(SwiftlyTests.ctx.mockedHomeDir)
+        try await fs.remove(atPath: Swiftly.currentPlatform.swiftlyConfigFile(SwiftlyTests.ctx))
+        let original = "# Existing interactive configuration\n"
+        try Data(original.utf8).write(to: home / ".bashrc")
+        var ctx = SwiftlyTests.ctx
+        ctx.mockedShell = "/bin/bash"
+        try await SwiftlyTests.$ctx.withValue(ctx) {
+            try await SwiftlyTests.runCommand(Init.self, ["init", "--assume-yes", "--skip-install", "--no-modify-profile"])
+            #expect(try String(contentsOf: home / ".bashrc") == original)
+            #expect(!(try await fs.exists(atPath: home / ".profile")))
+        }
+    }
+#endif
 
     @Test(.testHome()) func initOverwrite() async throws {
         // GIVEN: a user account with swiftly already installed

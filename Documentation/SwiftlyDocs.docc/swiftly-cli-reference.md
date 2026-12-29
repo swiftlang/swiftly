@@ -461,7 +461,7 @@ swiftly init [--no-modify-profile] [--overwrite] [--platform=<platform>] [--skip
 
 **--no-modify-profile:**
 
-*Do not attempt to modify the profile file to set environment variables (e.g. PATH) on login.*
+*Do not attempt to modify shell startup files to set environment variables (e.g. PATH).*
 
 
 **--overwrite:**

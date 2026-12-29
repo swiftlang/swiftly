@@ -52,6 +52,33 @@ import Testing
         try await self.shellProfileRemovalTest()
     }
 
+#if os(Linux)
+    @Test(.mockedSwiftlyVersion(), .testHome())
+    func removesSwiftlySourceFromBashRC() async throws {
+        let ctx = SwiftlyTests.ctx
+        let home = try #require(ctx.mockedHomeDir)
+        let envScript = Swiftly.currentPlatform.swiftlyHomeDir(ctx) / "env.sh"
+        let escaped = Swiftly.currentPlatform.escapePathForShell(envScript)
+        let profile = home / ".bashrc"
+        let original = """
+        # Keep this user configuration
+        # Added by swiftly
+        . \(escaped)
+        export EXAMPLE=1
+
+        """
+        try Data(original.utf8).write(to: profile)
+
+        try await SwiftlyTests.runCommand(SelfUninstall.self, ["self-uninstall", "--assume-yes"])
+
+        let contents = try String(contentsOf: profile)
+        #expect(!contents.contains(envScript.string))
+        #expect(!contents.contains("# Added by swiftly"))
+        #expect(contents.contains("# Keep this user configuration"))
+        #expect(contents.contains("export EXAMPLE=1"))
+    }
+#endif
+
     func shellProfileRemovalTest() async throws {
         try await SwiftlyTests.withTestHome {
             // Fresh user without swiftly installed

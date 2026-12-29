@@ -33,7 +33,7 @@ struct Init: SwiftlyCommand {
         abstract: "Perform swiftly initialization into your user account."
     )
 
-    @Flag(name: [.customShort("n"), .long], help: "Do not attempt to modify the profile file to set environment variables (e.g. PATH) on login.")
+    @Flag(name: [.customShort("n"), .long], help: "Do not attempt to modify shell startup files to set environment variables (e.g. PATH).")
     var noModifyProfile: Bool = false
     @Flag(name: .shortAndLong, help: """
     Overwrite the existing swiftly installation found at the configured SWIFTLY_HOME, if any. If this option is unspecified and an existing \
@@ -246,8 +246,8 @@ struct Init: SwiftlyCommand {
             if !noModifyProfile {
                 msg += """
 
-                For your convenience, swiftly will also attempt to modify your shell's profile file to make
-                installed items available in your environment upon login. This can be suppressed with the
+                For your convenience, swiftly will also attempt to modify your shell's startup files to make
+                installed items available in your environment when starting a shell. This can be suppressed with the
                 '--no-modify-profile' option.
 
                 """
@@ -337,44 +337,54 @@ struct Init: SwiftlyCommand {
 
             let userHome = ctx.mockedHomeDir ?? fs.home
 
-            let profileHome: FilePath
+            let profileHomes: [FilePath]
             if shell.hasSuffix("zsh") {
-                profileHome = userHome / ".zprofile"
+                profileHomes = [userHome / ".zprofile"]
             } else if shell.hasSuffix("bash") {
+                let loginProfile: FilePath
                 if case let p = userHome / ".bash_profile", try await fs.exists(atPath: p) {
-                    profileHome = p
+                    loginProfile = p
                 } else if case let p = userHome / ".bash_login", try await fs.exists(atPath: p) {
-                    profileHome = p
+                    loginProfile = p
                 } else {
-                    profileHome = userHome / ".profile"
+                    loginProfile = userHome / ".profile"
                 }
+#if os(Linux)
+                // Linux terminal emulators typically launch interactive non-login shells.
+                // Keep the login profile as well, since it might not source .bashrc.
+                profileHomes = [loginProfile, userHome / ".bashrc"]
+#else
+                profileHomes = [loginProfile]
+#endif
             } else if shell.hasSuffix("fish") {
                 if let xdgConfigHome = ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"], case let xdgConfigURL = FilePath(xdgConfigHome) {
                     let confDir = xdgConfigURL / "fish/conf.d"
                     try await fs.mkdir(.parents, atPath: confDir)
-                    profileHome = confDir / "swiftly.fish"
+                    profileHomes = [confDir / "swiftly.fish"]
                 } else {
                     let confDir = userHome / ".config/fish/conf.d"
                     try await fs.mkdir(.parents, atPath: confDir)
-                    profileHome = confDir / "swiftly.fish"
+                    profileHomes = [confDir / "swiftly.fish"]
                 }
             } else {
-                profileHome = userHome / ".profile"
+                profileHomes = [userHome / ".profile"]
             }
 
-            var addEnvToProfile = false
-            do {
-                if !(try await fs.exists(atPath: profileHome)) {
-                    addEnvToProfile = true
-                } else if case let profileContents = try String(contentsOf: profileHome, encoding: .utf8), !profileContents.contains(sourceLine) {
+            for profileHome in profileHomes {
+                var addEnvToProfile = false
+                do {
+                    if !(try await fs.exists(atPath: profileHome)) {
+                        addEnvToProfile = true
+                    } else if case let profileContents = try String(contentsOf: profileHome, encoding: .utf8), !profileContents.contains(sourceLine) {
+                        addEnvToProfile = true
+                    }
+                } catch {
                     addEnvToProfile = true
                 }
-            } catch {
-                addEnvToProfile = true
-            }
 
-            if addEnvToProfile {
-                try Data(sourceLine.utf8).append(to: profileHome)
+                if addEnvToProfile {
+                    try Data(sourceLine.utf8).append(to: profileHome)
+                }
             }
         }
 

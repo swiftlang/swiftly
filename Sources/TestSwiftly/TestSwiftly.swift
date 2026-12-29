@@ -278,6 +278,7 @@ struct TestSwiftly: AsyncParsableCommand {
             fs.home / ".bash_profile",
             fs.home / ".bash_login",
             fs.home / ".profile",
+            fs.home / ".bashrc",
             fs.home / ".config/fish/conf.d/swiftly.fish",
         ]
 

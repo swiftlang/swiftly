@@ -5,6 +5,34 @@ import SwiftlyCore
 
 @main
 public enum Proxy {
+    static func proxyConfiguration(
+        _ ctx: SwiftlyCoreContext,
+        toolchain: ToolchainVersion,
+        binName: String,
+        arguments: [String],
+        proxyEnv: String? = ProcessInfo.processInfo.environment["SWIFTLY_PROXY_IN_PROGRESS"]
+    ) async throws -> Configuration {
+        var proxyPath = proxyEnv?
+            .split(separator: ":").map(String.init) ?? []
+
+        guard !proxyPath.contains(binName) else {
+            proxyPath.append(binName)
+            throw SwiftlyError(message: "Circular swiftly proxy invocation: Cycle list: \(proxyPath.joined(separator: " -> "))")
+        }
+        proxyPath.append(binName)
+
+        let env = try await Swiftly.currentPlatform.proxyEnvironment(ctx, env: .inherit, toolchain: toolchain)
+
+        return Configuration(
+            executable: .name(binName),
+            arguments: Arguments(arguments),
+            environment: env.updating([
+                "SWIFTLY_PROXY_IN_PROGRESS":
+                    proxyPath.joined(separator: ":"),
+            ])
+        )
+    }
+
     static func main() async throws {
         let ctx = SwiftlyCoreContext()
 
@@ -64,25 +92,11 @@ public enum Proxy {
                 throw SwiftlyError(message: "No installed swift toolchain is selected from either from a .swift-version file, or the default. You can try using one that's already installed with `swiftly use <toolchain version>` or install a new toolchain to use with `swiftly install --use <toolchain version>`.")
             }
 
-            var proxyPath = ProcessInfo
-                .processInfo.environment["SWIFTLY_PROXY_IN_PROGRESS"]?
-                .split(separator: ":").map(String.init) ?? []
-
-            guard proxyPath.isEmpty else {
-                proxyPath.append(binName)
-                throw SwiftlyError(message: "Circular swiftly proxy invocation: Cycle list: \(proxyPath.joined(separator: " -> "))")
-            }
-            proxyPath.append(binName)
-
-            let env = try await Swiftly.currentPlatform.proxyEnvironment(ctx, env: .inherit, toolchain: toolchain)
-
-            let cmdConfig = Configuration(
-                executable: .name(binName),
-                arguments: Arguments(Array(CommandLine.arguments[1...])),
-                environment: env.updating([
-                    "SWIFTLY_PROXY_IN_PROGRESS":
-                        proxyPath.joined(separator: ":"),
-                ])
+            let cmdConfig = try await Self.proxyConfiguration(
+                ctx,
+                toolchain: toolchain,
+                binName: binName,
+                arguments: Array(CommandLine.arguments[1...])
             )
 
             let cmdResult = try await Subprocess.run(
